@@ -11,7 +11,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from lib.audio import describir_muestra, espectrograma, listar_muestras, recortar_wav
-from lib.data import apply_filters, csv_bytes, load_config, resolve_path
+from lib.data import apply_filters, csv_bytes, load_config, normalizar_rango_fechas, resolve_path
 from lib.drive import DriveError
 from lib.fuente import Fuente, cargar_datos, wav_de_drive
 from lib.qc import chequeos_tabulares, hallazgos_frame
@@ -546,6 +546,22 @@ def sidebar_filters(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     dispositivos = sorted(df["dispositivo"].dropna().unique().tolist())
     sel_dev = st.sidebar.multiselect("Grabadora", dispositivos, default=dispositivos)
 
+    fecha_inicio = fecha_fin = None
+    if "fecha" in df.columns:
+        dias_validos = pd.to_datetime(df["fecha"], errors="coerce").dropna()
+        if not dias_validos.empty:
+            dia_min = dias_validos.min().date()
+            dia_max = dias_validos.max().date()
+            rango = st.sidebar.date_input(
+                "Rango de fechas",
+                value=(dia_min, dia_max),
+                min_value=dia_min,
+                max_value=dia_max,
+                format="YYYY-MM-DD",
+                key=f"filtro_rango_fechas_{dia_min}_{dia_max}",
+            )
+            fecha_inicio, fecha_fin = normalizar_rango_fechas(rango)
+
     periodos = [p for p in ("Mañana", "Tarde") if p in set(df["periodo"].unique())]
     sel_per = st.sidebar.multiselect("Periodo del día", periodos, default=periodos)
 
@@ -582,6 +598,8 @@ def sidebar_filters(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         iucn=sel_iucn,
         solo_validadas=solo_val,
         confidence_min=conf_min,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
     )
     st.sidebar.markdown("---")
     st.sidebar.write(f"**{len(filtrado):,}** detecciones con este filtro.".replace(",", " "))
